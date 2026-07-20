@@ -1,0 +1,50 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# research_profile.yaml
+# Edit this file to update your research profile.
+# The weekly alert will automatically use these settings.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Your email address for alerts (can also be set as ALERT_EMAIL secret)
+alert_email: "doverhellfeldt@gmail.com"
+
+# Research topic — used to build PubMed search query
+topic: "CRISPR-based gene therapy in lung cancer"
+
+# Experimental approaches you care about — used for relevance scoring
+# Add as many as you like
+experimental_approaches:
+  - scRNA-seq
+  - single-cell RNA sequencing
+  - CRISPR screen
+  - Perturb-seq
+  - scATAC-seq
+
+# Key results / terms that increase relevance score when found in abstracts
+key_results_keywords:
+  - tumor microenvironment
+  - drug resistance
+  - gene knockout
+  - chemosensitization
+  - immunotherapy
+  - NRF2
+  - CAR-T
+
+# PubMed search settings
+pubmed:
+  # Max papers to retrieve and analyse per week
+  max_results: 10
+  # Minimum relevance score (0–10) to include a paper in the alert
+  min_relevance_score: 5
+  # Additional MeSH terms to AND into the query (optional)
+  extra_mesh_terms: []
+  # Example:
+  # extra_mesh_terms:
+  #   - "Non-Small-Cell Lung Carcinoma[MeSH]"
+  #   - "Gene Editing[MeSH]"
+
+# Alert settings
+alert:
+  # Day of week label shown in email subject
+  frequency_label: "Weekly"
+  # Max papers to include in a single email
+  max_papers_per_email: 10
