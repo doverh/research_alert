@@ -1,0 +1,136 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# deploy.yml
+# Save this file at: .github/workflows/deploy.yml  in your repository
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+# ── NAME ─────────────────────────────────────────────────────────────────────
+# This is the display name shown in the GitHub Actions tab of your repo.
+name: Weekly Research Alert
+
+
+# ── TRIGGERS ─────────────────────────────────────────────────────────────────
+# "on" defines WHEN this workflow runs.
+on:
+
+  # 1. AUTOMATIC — runs on a cron schedule (like a Unix crontab).
+  #    Format: "minute hour day-of-month month day-of-week"
+  #    "0 7 * * 1" means: at 07:00 UTC, every Monday (* = any month/day).
+  #    Times are always UTC — adjust if you want a different local time.
+  #    Use https://crontab.guru to build your own schedule.
+  schedule:
+    - cron: "0 7 * * 1"
+
+  # 2. MANUAL — lets you click "Run workflow" in the GitHub Actions UI.
+  #    Useful for testing without waiting for Monday.
+  #    "inputs" adds an optional form field in the UI.
+  workflow_dispatch:
+    inputs:
+      date_from:
+        description: "Search start date (YYYY/MM/DD). Leave blank for last 7 days."
+        required: false
+        default: ""
+
+
+# ── PERMISSIONS ───────────────────────────────────────────────────────────────
+# By default workflows can only READ the repo.
+# "write" is needed so the workflow can commit seen_pmids.json back to the repo
+# after each run (so you never get duplicate papers in future alerts).
+permissions:
+  contents: write
+
+
+# ── JOBS ─────────────────────────────────────────────────────────────────────
+# A workflow is made up of one or more "jobs".
+# Jobs run in parallel by default; here we only need one.
+jobs:
+
+  # The job id — can be any name, used internally.
+  send-alert:
+
+    # The machine (runner) GitHub spins up to execute the steps.
+    # "ubuntu-latest" is a free Linux VM — the most common choice.
+    runs-on: ubuntu-latest
+
+
+    # ── STEPS ──────────────────────────────────────────────────────────────
+    # Steps run sequentially inside the job, top to bottom.
+    # If any step fails, the job stops and is marked as failed.
+    steps:
+
+      # STEP 1 ── Download your repository code onto the runner VM.
+      # "uses" means we're using a pre-built GitHub Action from the marketplace.
+      # actions/checkout@v4 is the official action for this.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+
+      # STEP 2 ── Install Python on the runner VM.
+      # The runner is a blank Ubuntu machine — nothing is pre-installed.
+      # "with" passes configuration options to the action.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+
+      # STEP 3 ── Install your Python dependencies.
+      # "run" executes a shell command directly on the runner.
+      # This reads requirements.txt and installs: anthropic, python-docx, pyyaml
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+
+      # STEP 4 ── Run the main agent script.
+      # "env" injects environment variables into this step only.
+      # "${{ secrets.NAME }}" reads from your repo's encrypted Secrets vault.
+      # These are set in: GitHub repo → Settings → Secrets and variables → Actions
+      #
+      # The four secrets you must add:
+      #   ANTHROPIC_API_KEY   — from console.anthropic.com
+      #   GMAIL_USER          — your sending Gmail address
+      #   GMAIL_APP_PASSWORD  — 16-char App Password from Google Account settings
+      #   ALERT_EMAIL         — where the digest is delivered
+      #
+      # DATE_FROM_OVERRIDE passes the manual input (if provided) into the script.
+      # "${{ github.event.inputs.date_from }}" is empty string on scheduled runs.
+      - name: Run research alert agent
+        env:
+          ANTHROPIC_API_KEY:   ${{ secrets.ANTHROPIC_API_KEY }}
+          GMAIL_USER:          ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD:  ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_EMAIL:         ${{ secrets.ALERT_EMAIL }}
+          DATE_FROM_OVERRIDE:  ${{ github.event.inputs.date_from }}
+        run: python scripts/run_alert.py
+
+
+      # STEP 5 ── Commit the updated seen_pmids.json back to the repo.
+      # After each run, run_alert.py writes newly-alerted PMIDs to seen_pmids.json
+      # so they are never included in a future alert (no duplicates).
+      # Without this step, the file would be lost when the runner VM shuts down.
+      #
+      # "git diff --cached --quiet || git commit" means:
+      #   "only commit if there are actual changes" — skips empty commits.
+      # "[skip ci]" in the commit message prevents this commit from
+      #   triggering another workflow run (infinite loop prevention).
+      - name: Save seen PMIDs back to repository
+        run: |
+          git config user.name  "Research Alert Bot"
+          git config user.email "alert-bot@github-actions"
+          git add seen_pmids.json
+          git diff --cached --quiet || git commit -m "chore: update seen PMIDs [skip ci]"
+          git push
+
+
+      # STEP 6 ── Save the .docx digest as a downloadable artifact.
+      # Artifacts are files attached to the workflow run, downloadable from
+      # the GitHub Actions UI for 90 days.
+      # "if: always()" means this step runs even if earlier steps failed,
+      # so you can inspect the digest even when something goes wrong.
+      - name: Upload digest as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-digest-${{ github.run_id }}
+          path: output/*.docx
+          retention-days: 90
